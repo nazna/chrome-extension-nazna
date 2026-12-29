@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "minimum_chrome_version": "123",
-  "name": "nazna-tools",
+  "name": "nazna",
   "version": "0.1.2",
   "description": "nazna's chrome extension",
   "action": {
-    "default_title": "nazna-tools",
+    "default_title": "nazna",
     "default_popup": "src/popup/popup.html"
   },
   "background": {
@@ -24,6 +24,12 @@
       ],
       "js": ["src/content/alt-enter-send.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.amazon.co.jp/*"],
+      "js": ["src/content/amazon-url-cleaner.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "declarative_net_request": {

@@ -16,6 +16,54 @@ function compileDnrRegex(condition) {
   return new RegExp(condition.regexFilter, flags);
 }
 
+function matchesDomainList(hostname, domains) {
+  return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+function matchesDnrCondition(condition, rawUrl) {
+  const parsed = new URL(rawUrl);
+  if (condition.urlFilter && !rawUrl.includes(condition.urlFilter)) {
+    return false;
+  }
+  if (condition.regexFilter && !compileDnrRegex(condition).test(rawUrl)) {
+    return false;
+  }
+  if (condition.requestDomains && !matchesDomainList(parsed.hostname, condition.requestDomains)) {
+    return false;
+  }
+  if (condition.excludedRequestDomains && matchesDomainList(parsed.hostname, condition.excludedRequestDomains)) {
+    return false;
+  }
+  return true;
+}
+
+function applyRemoveParams(rawUrl, removeParams) {
+  const removeSet = new Set(removeParams);
+  const qIndex = rawUrl.indexOf('?');
+  if (qIndex === -1) return null;
+
+  const base = rawUrl.slice(0, qIndex);
+  const query = rawUrl.slice(qIndex + 1);
+  const kept = query.split('&').filter((pair) => {
+    const eqIndex = pair.indexOf('=');
+    const key = eqIndex === -1 ? pair : pair.slice(0, eqIndex);
+    return !removeSet.has(key);
+  });
+
+  const nextUrl = kept.length > 0 ? `${base}?${kept.join('&')}` : base;
+  return nextUrl === rawUrl ? null : nextUrl;
+}
+
+function applyUrlNormalizer(rules, rawUrl) {
+  const matched = rules.filter((rule) => matchesDnrCondition(rule.condition, rawUrl));
+  assert.ok(matched.length <= 1, `expected at most one matching url-normalizer rule for ${rawUrl}`);
+  if (matched.length === 0) return null;
+
+  const [rule] = matched;
+  const redirected = applyRemoveParams(rawUrl, rule.action.redirect.transform.queryTransform.removeParams);
+  return redirected ? { rule, redirected } : null;
+}
+
 function matchAmazonShortener(rules, url) {
   const sorted = [...rules].sort((a, b) => b.priority - a.priority);
   for (const rule of sorted) {
@@ -33,6 +81,8 @@ test('manifest references only existing files, syncs version, and declares exact
   const pkg = readJson('package.json');
 
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.name, 'nazna');
+  assert.equal(manifest.action.default_title, 'nazna');
   assert.equal(manifest.$schema, undefined, '$schema should not be present in Chrome manifest');
   assert.equal(manifest.minimum_chrome_version, '123');
   assert.equal(manifest.version, pkg.version, 'manifest.version must match package.json version');
@@ -49,11 +99,20 @@ test('manifest references only existing files, syncs version, and declares exact
     assert.ok(existsSync(resolve(rootDir, file)), `missing required extension file: ${file}`);
   }
 
+  assert.equal(manifest.content_scripts.length, 2);
   for (const cs of manifest.content_scripts) {
     for (const file of cs.js) {
       assert.ok(existsSync(resolve(rootDir, file)), `missing content script: ${file}`);
     }
   }
+
+  const amazonCleanerScript = manifest.content_scripts.find((cs) =>
+    cs.js.includes('src/content/amazon-url-cleaner.js'),
+  );
+  assert.ok(amazonCleanerScript, 'missing amazon-url-cleaner content script entry');
+  assert.deepEqual(amazonCleanerScript.matches, ['https://www.amazon.co.jp/*']);
+  assert.equal(amazonCleanerScript.run_at, 'document_start');
+  assert.equal(amazonCleanerScript.world, 'MAIN');
 
   for (const resource of manifest.declarative_net_request.rule_resources) {
     assert.ok(existsSync(resolve(rootDir, resource.path)), `missing ruleset: ${resource.path}`);
@@ -95,6 +154,7 @@ test('amazon-shortener rules shorten product URLs safely without false positives
     ['https://www.amazon.co.jp/dp/B09V3KXJPB/', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
     ['https://www.amazon.co.jp/dp/B09V3KXJPB/ref=sr_1_1?th=1', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
     ['https://www.amazon.co.jp/dp/B09V3KXJPB?th=1', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
+    ['https://www.amazon.co.jp/dp/B0HQMWBYV6?th=1&psc=1', 'https://www.amazon.co.jp/dp/B0HQMWBYV6'],
     ['https://www.amazon.co.jp/dp/B09V3KXJPB/ref=a?next=/dp/0000000000', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
     ['https://www.amazon.co.jp/dp/B09V3KXJPB/ref=a/dp/0000000000', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
     ['https://www.amazon.co.jp/Product/dp/B09V3KXJPB/ref=a/dp/0000000000', 'https://www.amazon.co.jp/dp/B09V3KXJPB'],
@@ -122,19 +182,11 @@ test('amazon-shortener rules shorten product URLs safely without false positives
   }
 });
 
-test('url-normalizer rules strip tracking params case-sensitively and scope th to amazon.co.jp', () => {
+test('url-normalizer rules use regex-free mutually exclusive queryTransform rules and scope th and psc to amazon.co.jp', () => {
   const rules = readJson('rules/url-normalizer.json');
   assert.equal(rules.length, 2);
 
-  const [globalRule, amazonThRule] = rules;
-  assert.equal(globalRule.id, 1);
-  assert.equal(globalRule.priority, 1);
-  assert.equal(globalRule.condition.isUrlFilterCaseSensitive, true);
-  assert.deepEqual(globalRule.condition.resourceTypes, ['main_frame']);
-  assert.equal(globalRule.condition.requestDomains, undefined);
-
-  const globalParams = globalRule.action.redirect.transform.queryTransform.removeParams;
-  assert.deepEqual(globalParams, [
+  const expectedGlobalParams = [
     'srsltid',
     'utm_source',
     'utm_medium',
@@ -146,52 +198,105 @@ test('url-normalizer rules strip tracking params case-sensitively and scope th t
     'utm_creative_format',
     'utm_marketing_tactic',
     'fbclid',
-  ]);
+  ];
 
-  const globalRegex = compileDnrRegex(globalRule.condition);
-  for (const param of globalParams) {
-    assert.match(`https://example.com/page?${param}=value`, globalRegex, `should match ?${param}=value`);
-    assert.match(`https://example.com/page?keep=1&${param}=value`, globalRegex, `should match &${param}=value`);
-    assert.match(`https://example.com/page?${param}`, globalRegex, `should match valueless ?${param}`);
-    assert.match(`https://example.com/page?keep=1&${param}`, globalRegex, `should match valueless &${param}`);
-    assert.match(`https://example.com/page?${param}&keep=1`, globalRegex, `should match valueless ?${param}&`);
+  const [globalRule, amazonRule] = rules;
+
+  for (const rule of rules) {
+    assert.equal(rule.priority, 1);
+    assert.equal(rule.condition.regexFilter, undefined, 'url-normalizer should avoid regexFilter 2KB memory limit');
+    assert.equal(rule.condition.urlFilter, '?');
+    assert.deepEqual(rule.condition.resourceTypes, ['main_frame']);
   }
 
+  assert.equal(globalRule.id, 1);
+  assert.deepEqual(globalRule.condition.excludedRequestDomains, ['amazon.co.jp']);
+  assert.equal(globalRule.condition.requestDomains, undefined);
+  assert.deepEqual(globalRule.action.redirect.transform.queryTransform.removeParams, expectedGlobalParams);
+
+  assert.equal(amazonRule.id, 2);
+  assert.deepEqual(amazonRule.condition.requestDomains, ['amazon.co.jp']);
+  assert.equal(amazonRule.condition.excludedRequestDomains, undefined);
+  assert.deepEqual(amazonRule.action.redirect.transform.queryTransform.removeParams, [
+    ...expectedGlobalParams,
+    'th',
+    'psc',
+  ]);
+
+  for (const param of expectedGlobalParams) {
+    assert.equal(
+      applyUrlNormalizer(rules, `https://example.com/page?${param}=value`)?.redirected,
+      'https://example.com/page',
+      `should strip ?${param}=value`,
+    );
+    assert.equal(
+      applyUrlNormalizer(rules, `https://example.com/page?keep=1&${param}=value`)?.redirected,
+      'https://example.com/page?keep=1',
+      `should strip &${param}=value`,
+    );
+    assert.equal(
+      applyUrlNormalizer(rules, `https://example.com/page?${param}`)?.redirected,
+      'https://example.com/page',
+      `should strip valueless ?${param}`,
+    );
+    assert.equal(
+      applyUrlNormalizer(rules, `https://example.com/page?keep=1&${param}`)?.redirected,
+      'https://example.com/page?keep=1',
+      `should strip valueless &${param}`,
+    );
+    assert.equal(
+      applyUrlNormalizer(rules, `https://example.com/page?${param}&keep=1`)?.redirected,
+      'https://example.com/page?keep=1',
+      `should strip valueless ?${param}&`,
+    );
+  }
+
+  assert.equal(
+    applyUrlNormalizer(rules, 'https://example.com/page?th=1&psc=1&utm_source=x')?.redirected,
+    'https://example.com/page?th=1&psc=1',
+    'non-Amazon sites should keep th and psc while stripping tracking params',
+  );
+
   for (const url of [
+    'https://example.com/page',
     'https://example.com/page?q=hello&page=2',
     'https://example.com/page?th=1',
+    'https://example.com/page?psc=1',
+    'https://notamazon.co.jp/page?th=1&psc=1',
     'https://example.com/page?UTM_SOURCE=1',
     'https://example.com/page?my_utm_source=1',
     'https://example.com/page?utm_source_extra=1',
     'https://example.com/page?path=1&width=100&th_extra=1',
   ]) {
-    assert.doesNotMatch(url, globalRegex, `global rule should not match: ${url}`);
+    assert.equal(applyUrlNormalizer(rules, url), null, `should be a no-op for: ${url}`);
   }
 
-  assert.equal(amazonThRule.id, 2);
-  assert.equal(amazonThRule.priority, 1);
-  assert.equal(amazonThRule.condition.isUrlFilterCaseSensitive, true);
-  assert.deepEqual(amazonThRule.condition.resourceTypes, ['main_frame']);
-  assert.deepEqual(amazonThRule.condition.requestDomains, ['amazon.co.jp']);
-  assert.deepEqual(amazonThRule.action.redirect.transform.queryTransform.removeParams, ['th']);
+  const amazonCases = [
+    ['https://www.amazon.co.jp/s?k=foo&th=1', 'https://www.amazon.co.jp/s?k=foo'],
+    ['https://www.amazon.co.jp/s?k=foo&psc=1', 'https://www.amazon.co.jp/s?k=foo'],
+    ['https://www.amazon.co.jp/s?k=foo&th=1&psc=1', 'https://www.amazon.co.jp/s?k=foo'],
+    ['https://amazon.co.jp/s?th=1&psc', 'https://amazon.co.jp/s'],
+    ['https://www.amazon.co.jp/s?th', 'https://www.amazon.co.jp/s'],
+    ['https://www.amazon.co.jp/s?k=foo&th', 'https://www.amazon.co.jp/s?k=foo'],
+    ['https://www.amazon.co.jp/s?th&k=foo', 'https://www.amazon.co.jp/s?k=foo'],
+    ['https://www.amazon.co.jp/s?k=foo&th=1&psc=1&utm_source=x&fbclid', 'https://www.amazon.co.jp/s?k=foo'],
+  ];
 
-  const thRegex = compileDnrRegex(amazonThRule.condition);
-  for (const url of [
-    'https://www.amazon.co.jp/s?k=test&th=1',
-    'https://www.amazon.co.jp/s?th=1',
-    'https://www.amazon.co.jp/s?th',
-    'https://www.amazon.co.jp/s?k=test&th',
-    'https://www.amazon.co.jp/s?th&k=test',
-  ]) {
-    assert.match(url, thRegex, `th rule should match: ${url}`);
+  for (const [input, expected] of amazonCases) {
+    const res = applyUrlNormalizer(rules, input);
+    assert.ok(res, `expected Amazon rule to redirect: ${input}`);
+    assert.equal(res.rule.id, 2);
+    assert.equal(res.redirected, expected, `unexpected Amazon redirect for ${input}`);
   }
 
   for (const url of [
+    'https://www.amazon.co.jp/s',
     'https://www.amazon.co.jp/s?path=1',
     'https://www.amazon.co.jp/s?width=100',
     'https://www.amazon.co.jp/s?th_extra=1',
-    'https://www.amazon.co.jp/s?TH=1',
+    'https://www.amazon.co.jp/s?psc_extra=1',
+    'https://www.amazon.co.jp/s?TH=1&PSC=1',
   ]) {
-    assert.doesNotMatch(url, thRegex, `th rule should not match: ${url}`);
+    assert.equal(applyUrlNormalizer(rules, url), null, `Amazon rule should be a no-op for: ${url}`);
   }
 });

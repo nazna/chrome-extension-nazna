@@ -2,15 +2,16 @@
 
 > nazna's chrome extension
 
-日常のブラウジング用ユーティリティを 1 つの Manifest V3 拡張機能（`nazna-tools`、Chrome 123 以降対応）にまとめた個人用 Chrome 拡張機能です。
+日常のブラウジング用ユーティリティを 1 つの Manifest V3 拡張機能（`nazna`、Chrome 123 以降対応）にまとめた個人用 Chrome 拡張機能です。
 
 ## 機能
 
-1. **Amazon URL Shortener** (`rules/amazon-shortener.json`)
+1. **Amazon URL Shortener** (`rules/amazon-shortener.json`, `src/content/amazon-url-cleaner.js`)
    - `https://www.amazon.co.jp/.../dp/<ASIN>...`（パス接頭辞や末尾のパス・クエリを含む URL）を `https://www.amazon.co.jp/dp/<ASIN>` にリダイレクトします。
+   - ページ読み込み後に Amazon のクライアント側 `history.replaceState` / `pushState` で付与される `?th=`・`?psc=` やトラッキング・`/ref=` パスも `https://www.amazon.co.jp/*` 上で自動的に除去します。
 2. **URL Normalizer** (`rules/url-normalizer.json`)
    - メインフレーム遷移時にトラッキング用クエリパラメータ（`srsltid`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`, `utm_source_platform`, `utm_creative_format`, `utm_marketing_tactic`, `fbclid`）を除去します。
-   - `amazon.co.jp` のメインフレーム遷移時に Amazon 固有の `th` クエリパラメータを除去します。
+   - `amazon.co.jp` のメインフレーム遷移時に Amazon 固有の `th`・`psc` クエリパラメータを除去します。
 3. **Alt+Enter Send** (`src/content/alt-enter-send.js`)
    - Gemini・Muse・Discord で `Enter` を改行、`Alt+Enter` を送信に割り当てます。
 4. **Copy Link (Title + Canonical)**（ポップアップ & コンテキストメニュー）
