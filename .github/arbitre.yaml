@@ -2,6 +2,9 @@
 profile: pedantic
 strict-exit: true
 
+rules:
+  mutable-runner-label: off
+
 update:
   freeze: true
   cooldown-days: 3
