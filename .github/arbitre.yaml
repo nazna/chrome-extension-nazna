@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json
+profile: pedantic
+strict-exit: true
+
+update:
+  freeze: true
+  cooldown-days: 3
+  exclude-prereleases: true

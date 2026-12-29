@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "priority": 3,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://www.amazon.co.jp/dp/\\1"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https://www\\.amazon\\.co\\.jp/dp/([A-Z0-9]{10})[/?].*$",
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://www.amazon.co.jp/dp/\\1"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https://www\\.amazon\\.co\\.jp/[^?#]+?/dp/([A-Z0-9]{10})(?:[/?].*)?$",
+      "resourceTypes": ["main_frame"]
+    }
+  }
+]

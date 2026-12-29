@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "123",
+  "name": "nazna-tools",
+  "version": "0.1.0",
+  "description": "Personal Chrome extension combining URL normalization, Amazon URL shortening, Alt+Enter send, and canonical link tools.",
+  "action": {
+    "default_title": "nazna-tools",
+    "default_popup": "src/popup/popup.html"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*",
+        "https://muse.ai/*",
+        "https://*.muse.ai/*",
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ],
+      "js": ["src/content/alt-enter-send.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "amazon_shortener",
+        "enabled": true,
+        "path": "rules/amazon-shortener.json"
+      },
+      {
+        "id": "url_normalizer",
+        "enabled": true,
+        "path": "rules/url-normalizer.json"
+      }
+    ]
+  },
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "scripting",
+    "activeTab",
+    "contextMenus",
+    "offscreen",
+    "clipboardWrite"
+  ],
+  "host_permissions": ["https://*/*", "http://*/*"]
+}

@@ -1,0 +1,53 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "transform": {
+          "queryTransform": {
+            "removeParams": [
+              "srsltid",
+              "utm_source",
+              "utm_medium",
+              "utm_campaign",
+              "utm_term",
+              "utm_content",
+              "utm_id",
+              "utm_source_platform",
+              "utm_creative_format",
+              "utm_marketing_tactic",
+              "fbclid"
+            ]
+          }
+        }
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "[?&](srsltid|utm_source|utm_medium|utm_campaign|utm_term|utm_content|utm_id|utm_source_platform|utm_creative_format|utm_marketing_tactic|fbclid)(?:[=&]|$)",
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "transform": {
+          "queryTransform": {
+            "removeParams": ["th"]
+          }
+        }
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "requestDomains": ["amazon.co.jp"],
+      "regexFilter": "[?&]th(?:[=&]|$)",
+      "resourceTypes": ["main_frame"]
+    }
+  }
+]

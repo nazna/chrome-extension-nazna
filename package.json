@@ -1,0 +1,28 @@
+{
+  "name": "chrome-extension-nazna",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal Chrome extension combining URL normalization, Amazon URL shortening, Alt+Enter send, and canonical link tools.",
+  "license": "UNLICENSED",
+  "author": "nazna",
+  "type": "module",
+  "scripts": {
+    "build": "rm -f chrome-extension-nazna.zip && zip -r chrome-extension-nazna.zip ./manifest.json ./rules ./src -x '*.DS_Store'",
+    "test": "node --test tests/*.test.js",
+    "lint": "oxlint",
+    "lint:workflow": "arbitre",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "release": "npm run test && npm run lint && npm run format:check && bumpp package.json package-lock.json manifest.json --execute \"npm run build\"",
+    "bump": "npx npm-check-updates --upgrade --cooldown 3"
+  },
+  "devDependencies": {
+    "bumpp": "12.2.1",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0"
+  },
+  "engines": {
+    "node": "26.x",
+    "npm": "11.x"
+  }
+}
