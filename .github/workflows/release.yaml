@@ -44,17 +44,20 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const tag = process.env.TAG_NAME || "";
-            const expected = tag.replace(/^v/, "");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
-            if (!expected || pkg.version !== expected || manifest.version !== expected) {
-              console.error(`Version mismatch: tag=${tag}, package.json=${pkg.version}, manifest.json=${manifest.version}`);
-              process.exit(1);
-            }
-          '
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const tag = process.env.TAG_NAME || '';
+          const expected = tag.replace(/^v/, '');
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          if (!expected || pkg.version !== expected || manifest.version !== expected) {
+            console.error(
+              `Version mismatch: tag=${tag}, package.json=${pkg.version}, manifest.json=${manifest.version}`,
+            );
+            process.exit(1);
+          }
+          EOF
       - name: Install dependencies
         run: npm ci
       - name: Run tests

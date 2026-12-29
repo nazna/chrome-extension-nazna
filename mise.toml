@@ -1,3 +1,4 @@
 [tools]
 arbitre = "3"
 node = "26"
+shellcheck = "0.12"
