@@ -1,10 +1,15 @@
 {
   "name": "chrome-extension-nazna",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
-  "description": "Personal Chrome extension combining URL normalization, Amazon URL shortening, Alt+Enter send, and canonical link tools.",
+  "description": "nazna's chrome extension",
+  "homepage": "https://github.com/nazna/chrome-extension-nazna#readme",
   "license": "UNLICENSED",
   "author": "nazna",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nazna/chrome-extension-nazna.git"
+  },
   "type": "module",
   "scripts": {
     "build": "rm -f chrome-extension-nazna.zip && zip -r chrome-extension-nazna.zip ./manifest.json ./rules ./src -x '*.DS_Store'",
@@ -13,7 +18,7 @@
     "lint:workflow": "arbitre",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "release": "npm run test && npm run lint && npm run format:check && bumpp package.json package-lock.json manifest.json --execute \"npm run build\"",
+    "release": "npm run test && npm run lint && npm run lint:workflow && npm run format:check && bumpp package.json package-lock.json manifest.json --execute \"npm run build\"",
     "bump": "npx npm-check-updates --upgrade --cooldown 3"
   },
   "devDependencies": {

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "minimum_chrome_version": "123",
   "name": "nazna-tools",
-  "version": "0.1.0",
-  "description": "Personal Chrome extension combining URL normalization, Amazon URL shortening, Alt+Enter send, and canonical link tools.",
+  "version": "0.1.1",
+  "description": "nazna's chrome extension",
   "action": {
     "default_title": "nazna-tools",
     "default_popup": "src/popup/popup.html"
