@@ -636,3 +636,95 @@ test('multiline combobox with collapsed popup is still handled as a message edit
   assert.equal(editor.dispatched.length, 1);
   assert.equal(editor.dispatched[0].shiftKey, true);
 });
+
+test('Gemini rich-textarea comboboxes without aria-multiline handle bare Enter and Alt+Enter', () => {
+  for (const containerTag of ['RICH-TEXTAREA-NO-QUILL', 'RICH-TEXTAREA', 'MODULAR-INPUT-TEXTAREA']) {
+    const execCommands = [];
+    const doc = { execCommand: (cmd) => execCommands.push(cmd) };
+    const container = makeElement({ tagName: containerTag });
+    const editor = makeElement({
+      tagName: 'DIV',
+      isContentEditable: true,
+      parentElement: container,
+      doc,
+      attrs: {
+        role: 'combobox',
+        'aria-autocomplete': 'list',
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+      },
+    });
+
+    const bareEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', path: [editor, container] });
+    fireKeyDown(bareEnter, doc);
+    assert.equal(bareEnter.defaultPrevented, true, `${containerTag}: bare Enter defaultPrevented`);
+    assert.equal(bareEnter.immediatePropagationStopped, true, `${containerTag}: bare Enter stopImmediatePropagation`);
+    assert.equal(editor.dispatched.length, 2, `${containerTag}: Shift+Enter + beforeinput dispatched`);
+    assert.equal(editor.dispatched[0].shiftKey, true, `${containerTag}: synthetic Shift+Enter`);
+    assert.equal(editor.dispatched[1].type, 'beforeinput', `${containerTag}: synthetic beforeinput`);
+    assert.deepEqual(execCommands, ['insertLineBreak'], `${containerTag}: execCommand fallback`);
+
+    editor.dispatched.length = 0;
+    const altEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', altKey: true, path: [editor, container] });
+    fireKeyDown(altEnter, doc);
+    assert.equal(altEnter.defaultPrevented, true, `${containerTag}: Alt+Enter defaultPrevented`);
+    assert.equal(altEnter.immediatePropagationStopped, true, `${containerTag}: Alt+Enter stopImmediatePropagation`);
+    assert.equal(editor.dispatched.length, 1, `${containerTag}: synthetic bare Enter dispatched`);
+    assert.equal(editor.dispatched[0].key, 'Enter', `${containerTag}: synthetic Enter key`);
+    assert.equal(editor.dispatched[0].altKey, false, `${containerTag}: synthetic altKey=false`);
+    assert.equal(editor.dispatched[0].shiftKey, false, `${containerTag}: synthetic shiftKey=false`);
+  }
+});
+
+test('Gemini rich-textarea combobox passes bare Enter through when @-mention popup is expanded, while Alt+Enter still submits', () => {
+  const container = makeElement({ tagName: 'RICH-TEXTAREA-NO-QUILL' });
+  const editor = makeElement({
+    tagName: 'DIV',
+    isContentEditable: true,
+    parentElement: container,
+    attrs: {
+      role: 'combobox',
+      'aria-autocomplete': 'list',
+      'aria-haspopup': 'menu',
+      'aria-expanded': 'true',
+    },
+  });
+
+  const bareEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', path: [editor, container] });
+  fireKeyDown(bareEnter);
+  assert.equal(bareEnter.defaultPrevented, false);
+  assert.equal(bareEnter.immediatePropagationStopped, false);
+  assert.equal(editor.dispatched.length, 0);
+
+  const altEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', altKey: true, path: [editor, container] });
+  fireKeyDown(altEnter);
+  assert.equal(altEnter.defaultPrevented, true);
+  assert.equal(altEnter.immediatePropagationStopped, true);
+  assert.equal(editor.dispatched.length, 1);
+  assert.equal(editor.dispatched[0].altKey, false);
+  assert.equal(editor.dispatched[0].shiftKey, false);
+});
+
+test('native textarea with role=combobox is handled unless aria-multiline=false', () => {
+  const comboboxTextarea = makeElement({ tagName: 'TEXTAREA', attrs: { role: 'combobox', 'aria-expanded': 'false' } });
+  const bareEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', path: [comboboxTextarea] });
+  fireKeyDown(bareEnter);
+  assert.equal(bareEnter.immediatePropagationStopped, true);
+  assert.equal(bareEnter.defaultPrevented, false);
+
+  const altEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', altKey: true, path: [comboboxTextarea] });
+  fireKeyDown(altEnter);
+  assert.equal(altEnter.defaultPrevented, true);
+  assert.equal(altEnter.immediatePropagationStopped, true);
+  assert.equal(comboboxTextarea.dispatched.length, 1);
+  assert.equal(comboboxTextarea.dispatched[0].altKey, false);
+
+  const singleLineComboTextarea = makeElement({
+    tagName: 'TEXTAREA',
+    attrs: { role: 'combobox', 'aria-multiline': 'false' },
+  });
+  const ignoredEnter = new FakeKeyboardEvent('keydown', { key: 'Enter', path: [singleLineComboTextarea] });
+  fireKeyDown(ignoredEnter);
+  assert.equal(ignoredEnter.defaultPrevented, false);
+  assert.equal(ignoredEnter.immediatePropagationStopped, false);
+});

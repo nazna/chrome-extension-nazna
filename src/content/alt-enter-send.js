@@ -1,6 +1,7 @@
 (() => {
   const ELEMENT_NODE = 1;
   const IME_PROCESS_KEY_CODE = 229;
+  const MULTILINE_EDITOR_CONTAINER_TAGS = ['RICH-TEXTAREA', 'RICH-TEXTAREA-NO-QUILL', 'MODULAR-INPUT-TEXTAREA'];
   const syntheticEvents = new WeakSet();
 
   function getTargetElement(event) {
@@ -29,17 +30,38 @@
     return null;
   }
 
+  function hasAncestorByTagName(el, tagNames) {
+    let cur = el ? el.parentElement : null;
+    while (cur) {
+      if (typeof cur.tagName === 'string' && tagNames.includes(cur.tagName.toUpperCase())) return true;
+      cur = cur.parentElement || null;
+    }
+    return false;
+  }
+
+  function isExplicitlyMultiline(host) {
+    // Gemini's @-mentions directive removes aria-multiline when setting role="combobox" for ARIA 1.2 conformance.
+    return (
+      getAttr(host, 'aria-multiline') === 'true' ||
+      host.tagName === 'TEXTAREA' ||
+      hasAncestorByTagName(host, MULTILINE_EDITOR_CONTAINER_TAGS)
+    );
+  }
+
   function isSingleLineInput(host) {
     const role = getAttr(host, 'role');
     const multiline = getAttr(host, 'aria-multiline');
     if (role === 'searchbox' || multiline === 'false') return true;
-    if (role === 'combobox' && multiline !== 'true') return true;
 
     const searchAncestor = findAncestorByRole(host, ['searchbox']);
     if (searchAncestor) return true;
 
+    if (isExplicitlyMultiline(host)) return false;
+
+    if (role === 'combobox') return true;
+
     const comboboxAncestor = findAncestorByRole(host, ['combobox']);
-    if (comboboxAncestor && multiline !== 'true' && getAttr(comboboxAncestor, 'aria-multiline') !== 'true') {
+    if (comboboxAncestor && getAttr(comboboxAncestor, 'aria-multiline') !== 'true') {
       return true;
     }
     return false;
