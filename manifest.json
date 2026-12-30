@@ -30,6 +30,17 @@
       "js": ["src/content/amazon-url-cleaner.js"],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["src/content/x-url-cleaner.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://joho-todai.com/*"],
+      "css": ["src/content/joho-todai-hide-login.css"],
+      "run_at": "document_start"
     }
   ],
   "declarative_net_request": {
@@ -38,6 +49,11 @@
         "id": "amazon_shortener",
         "enabled": true,
         "path": "rules/amazon-shortener.json"
+      },
+      {
+        "id": "x_shortener",
+        "enabled": true,
+        "path": "rules/x-shortener.json"
       },
       {
         "id": "url_normalizer",

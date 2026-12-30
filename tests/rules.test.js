@@ -64,14 +64,15 @@ function applyUrlNormalizer(rules, rawUrl) {
   return redirected ? { rule, redirected } : null;
 }
 
-function matchAmazonShortener(rules, url) {
+function matchRegexRedirect(rules, url) {
   const sorted = [...rules].sort((a, b) => b.priority - a.priority);
   for (const rule of sorted) {
-    const regex = compileDnrRegex(rule.condition);
-    if (regex.test(url)) {
-      const replacement = rule.action.redirect.regexSubstitution.replace(/\\(\d+)/g, '$$$1');
-      return { rule, redirected: url.replace(regex, replacement) };
+    if (!matchesDnrCondition(rule.condition, url)) {
+      continue;
     }
+    const regex = compileDnrRegex(rule.condition);
+    const replacement = rule.action.redirect.regexSubstitution.replace(/\\(\d+)/g, '$$$1');
+    return { rule, redirected: url.replace(regex, replacement) };
   }
   return null;
 }
@@ -99,20 +100,38 @@ test('manifest references only existing files, syncs version, and declares exact
     assert.ok(existsSync(resolve(rootDir, file)), `missing required extension file: ${file}`);
   }
 
-  assert.equal(manifest.content_scripts.length, 2);
+  assert.equal(manifest.content_scripts.length, 4);
   for (const cs of manifest.content_scripts) {
-    for (const file of cs.js) {
-      assert.ok(existsSync(resolve(rootDir, file)), `missing content script: ${file}`);
+    const files = [...(cs.js ?? []), ...(cs.css ?? [])];
+    assert.ok(files.length > 0, 'content script entry must declare at least one js or css file');
+    for (const file of files) {
+      assert.ok(existsSync(resolve(rootDir, file)), `missing content script asset: ${file}`);
     }
   }
 
   const amazonCleanerScript = manifest.content_scripts.find((cs) =>
-    cs.js.includes('src/content/amazon-url-cleaner.js'),
+    cs.js?.includes('src/content/amazon-url-cleaner.js'),
   );
   assert.ok(amazonCleanerScript, 'missing amazon-url-cleaner content script entry');
   assert.deepEqual(amazonCleanerScript.matches, ['https://www.amazon.co.jp/*']);
   assert.equal(amazonCleanerScript.run_at, 'document_start');
   assert.equal(amazonCleanerScript.world, 'MAIN');
+
+  const xCleanerScript = manifest.content_scripts.find((cs) => cs.js?.includes('src/content/x-url-cleaner.js'));
+  assert.ok(xCleanerScript, 'missing x-url-cleaner content script entry');
+  assert.deepEqual(xCleanerScript.matches, ['https://x.com/*']);
+  assert.equal(xCleanerScript.run_at, 'document_start');
+  assert.equal(xCleanerScript.world, 'MAIN');
+
+  const johoTodaiHideLoginStyle = manifest.content_scripts.find((cs) =>
+    cs.css?.includes('src/content/joho-todai-hide-login.css'),
+  );
+  assert.ok(johoTodaiHideLoginStyle, 'missing joho-todai-hide-login content script entry');
+  assert.deepEqual(johoTodaiHideLoginStyle.matches, ['https://joho-todai.com/*']);
+  assert.equal(johoTodaiHideLoginStyle.run_at, 'document_start');
+
+  const johoTodaiCss = readFileSync(resolve(rootDir, 'src/content/joho-todai-hide-login.css'), 'utf8');
+  assert.match(johoTodaiCss, /#auth-nudge\s*\{[\s\S]*display:\s*none\s*!important;/);
 
   for (const resource of manifest.declarative_net_request.rule_resources) {
     assert.ok(existsSync(resolve(rootDir, resource.path)), `missing ruleset: ${resource.path}`);
@@ -161,7 +180,7 @@ test('amazon-shortener rules shorten product URLs safely without false positives
   ];
 
   for (const [input, expected] of positiveCases) {
-    const match = matchAmazonShortener(amazonRules, input);
+    const match = matchRegexRedirect(amazonRules, input);
     assert.ok(match, `expected amazon-shortener to match: ${input}`);
     assert.equal(match.redirected, expected, `unexpected redirect for ${input}`);
   }
@@ -178,7 +197,139 @@ test('amazon-shortener rules shorten product URLs safely without false positives
   ];
 
   for (const input of negativeCases) {
-    assert.equal(matchAmazonShortener(amazonRules, input), null, `should not match: ${input}`);
+    assert.equal(matchRegexRedirect(amazonRules, input), null, `should not match: ${input}`);
+  }
+});
+
+test('x-shortener rules simplify X/Twitter status URLs safely without false positives or self-matching', () => {
+  const xRules = readJson('rules/x-shortener.json');
+  const normalizerRules = readJson('rules/url-normalizer.json');
+
+  assert.equal(xRules.length, 5);
+  const maxNormalizerPriority = Math.max(...normalizerRules.map((rule) => rule.priority));
+  const ids = new Set();
+
+  for (const rule of xRules) {
+    assert.ok(!ids.has(rule.id), `duplicate x-shortener rule id: ${rule.id}`);
+    ids.add(rule.id);
+    assert.ok(rule.priority > maxNormalizerPriority);
+    assert.deepEqual(rule.condition.resourceTypes, ['main_frame']);
+    assert.equal(rule.condition.isUrlFilterCaseSensitive, true);
+  }
+
+  const positiveCases = [
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953?Ob=fXwR6R1pp2l23QViUbI&s=09',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/?Ob=fXwR6R1pp2l23QViUbI&s=09',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953///?s=20&t=abc',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953?',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/photo/1?Ob=fXwR6R1pp2l23QViUbI&s=09',
+      'https://x.com/Shachiku_bank/status/2137549420002709953/photo/1',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/photo/1/',
+      'https://x.com/Shachiku_bank/status/2137549420002709953/photo/1',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/video/1?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953/video/1',
+    ],
+    [
+      'https://x.com/Shachiku_bank/status/2137549420002709953/quotes?s=20&utm_source=x',
+      'https://x.com/Shachiku_bank/status/2137549420002709953/quotes',
+    ],
+    [
+      'https://x.com/Shachiku_bank/statuses/2137549420002709953?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://x.com/Shachiku_bank/statuses/2137549420002709953',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    ['https://x.com/i/status/2137549420002709953?Ob=abc&s=09', 'https://x.com/i/status/2137549420002709953'],
+    ['https://x.com/i/web/status/2137549420002709953?Ob=abc&s=09', 'https://x.com/i/status/2137549420002709953'],
+    [
+      'https://twitter.com/i/web/status/2137549420002709953/photo/1/?s=20',
+      'https://x.com/i/status/2137549420002709953/photo/1',
+    ],
+    [
+      'https://twitter.com/Shachiku_bank/status/2137549420002709953?Ob=abc&s=09',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://twitter.com/Shachiku_bank/status/2137549420002709953',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://mobile.twitter.com/Shachiku_bank/statuses/2137549420002709953/photo/2?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953/photo/2',
+    ],
+    [
+      'https://www.twitter.com/Shachiku_bank/status/2137549420002709953?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://mobile.x.com/Shachiku_bank/status/2137549420002709953?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'https://www.x.com/Shachiku_bank/status/2137549420002709953',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'http://x.com/Shachiku_bank/status/2137549420002709953?s=20',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+    [
+      'http://mobile.x.com/Shachiku_bank/status/2137549420002709953',
+      'https://x.com/Shachiku_bank/status/2137549420002709953',
+    ],
+  ];
+
+  for (const [input, expected] of positiveCases) {
+    const match = matchRegexRedirect(xRules, input);
+    assert.ok(match, `expected x-shortener to match: ${input}`);
+    assert.equal(match.redirected, expected, `unexpected redirect for ${input}`);
+    assert.equal(
+      matchRegexRedirect(xRules, match.redirected),
+      null,
+      `redirect target must not match again (redirect loop): ${match.redirected}`,
+    );
+  }
+
+  const negativeCases = [
+    'https://x.com/Shachiku_bank/status/2137549420002709953',
+    'https://x.com/Shachiku_bank/status/2137549420002709953/photo/1',
+    'https://x.com/Shachiku_bank/status/2137549420002709953/quotes',
+    'https://x.com/i/status/2137549420002709953',
+    'https://x.com/home',
+    'https://x.com/search?q=https://x.com/Shachiku_bank/status/2137549420002709953&f=live',
+    'https://x.com/i/flow/login?redirect_after_login=%2FShachiku_bank%2Fstatus%2F2137549420002709953',
+    'https://x.com/intent/tweet?url=https://x.com/Shachiku_bank/status/2137549420002709953',
+    'https://x.com/Shachiku_bank/status/notanumber?s=20',
+    'https://x.com/Shachiku_bank/status/2137549420002709953abc?s=20',
+    'https://notx.com/Shachiku_bank/status/2137549420002709953?s=20',
+    'https://api.x.com/Shachiku_bank/status/2137549420002709953?s=20',
+  ];
+
+  for (const input of negativeCases) {
+    assert.equal(matchRegexRedirect(xRules, input), null, `should not match: ${input}`);
   }
 });
 

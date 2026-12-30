@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "priority": 3,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://x.com/\\1/status/\\2\\3"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https://x\\.com/([A-Za-z0-9_]+)/status/([0-9]+)((?:/[^/?#]+)*)(?:/+(?:\\?.*)?|\\?.*)$",
+      "requestDomains": ["x.com"],
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 3,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://x.com/i/status/\\1\\2"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https?://(?:(?:www|mobile)\\.)?(?:x|twitter)\\.com/i/web/status(?:es)?/([0-9]+)((?:/[^/?#]+)*)/*(?:\\?.*)?$",
+      "requestDomains": ["x.com", "twitter.com"],
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://x.com/\\1/status/\\2\\3"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https://x\\.com/([A-Za-z0-9_]+)/statuses/([0-9]+)((?:/[^/?#]+)*)/*(?:\\?.*)?$",
+      "requestDomains": ["x.com"],
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 4,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://x.com/\\1/status/\\2\\3"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^https?://(?:(?:www|mobile)\\.)?twitter\\.com/([A-Za-z0-9_]+)/status(?:es)?/([0-9]+)((?:/[^/?#]+)*)/*(?:\\?.*)?$",
+      "requestDomains": ["twitter.com"],
+      "resourceTypes": ["main_frame"]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "https://x.com/\\1/status/\\2\\3"
+      }
+    },
+    "condition": {
+      "isUrlFilterCaseSensitive": true,
+      "regexFilter": "^(?:http://(?:(?:www|mobile)\\.)?|https://(?:www|mobile)\\.)x\\.com/([A-Za-z0-9_]+)/status(?:es)?/([0-9]+)((?:/[^/?#]+)*)/*(?:\\?.*)?$",
+      "requestDomains": ["x.com"],
+      "resourceTypes": ["main_frame"]
+    }
+  }
+]
